@@ -7,6 +7,7 @@ import { isGlobalSettingsSet, addSelectOption, SelectElement } from './utils/ind
 import { GlobalSettingsInterface } from './utils/interface'
 import { SmartThingsOAuthClient } from './utils/oauth-client'
 import { PluginTokenClient, TokenRequestError } from './utils/pi-token-client'
+import { PanelCredentials } from './utils/plugin-token'
 import { ApiError } from './utils/index'
 import { installCrashLogging, installLogForwarding, PLUGIN_VERSION } from './utils/logger'
 import { SettingsWatcher } from './utils/settings-watcher'
@@ -107,9 +108,13 @@ export abstract class BasePropertyInspector<TSettings> extends StreamDeckPropert
     const globalSettings = this.settingsManager.getGlobalSettings<GlobalSettingsInterface>()
     this.settingsWatcher.record(globalSettings, `panel ${this.actionInfo?.action}`)
 
-    if (!isGlobalSettingsSet(globalSettings)) {
-      // Settings really are empty: show the sign-in form
-      console.warn('Panel shows the sign-in form: global settings are empty or incomplete')
+    const credentials = isGlobalSettingsSet(globalSettings)
+      ? globalSettings
+      : await this.askPluginForCredentials()
+
+    if (!credentials) {
+      // Neither Stream Deck nor the plugin has credentials: show the sign-in form
+      console.warn('Panel shows the sign-in form: no credentials in Stream Deck nor the plugin')
       this.showUnauthenticatedUI()
       return
     }
@@ -120,8 +125,8 @@ export abstract class BasePropertyInspector<TSettings> extends StreamDeckPropert
     // Pre-fill credentials (hidden) for re-authentication if needed
     const clientIdInput = document.getElementById('oauth_client_id') as HTMLInputElement
     const clientSecretInput = document.getElementById('oauth_client_secret') as HTMLInputElement
-    if (clientIdInput) clientIdInput.value = globalSettings.oauthClientId
-    if (clientSecretInput) clientSecretInput.value = globalSettings.oauthClientSecret
+    if (clientIdInput) clientIdInput.value = credentials.oauthClientId
+    if (clientSecretInput) clientSecretInput.value = credentials.oauthClientSecret
 
     // Show loading state
     this.setDropdownLoading(true)
@@ -148,6 +153,22 @@ export abstract class BasePropertyInspector<TSettings> extends StreamDeckPropert
         alert('Your session is no longer valid. Please sign in again.')
         this.showUnauthenticatedUI()
       }
+    }
+  }
+
+  /**
+   * Stream Deck sometimes gives the panel empty global settings while the plugin, which keeps its
+   * own copy, is signed in and working. Ask the plugin before showing the sign-in form.
+   */
+  protected async askPluginForCredentials(): Promise<PanelCredentials | null> {
+    console.warn('Panel received no credentials from Stream Deck: asking the plugin')
+    try {
+      const credentials = await this.tokenClient.requestCredentials()
+      console.log(`Plugin answered: ${credentials ? 'credentials found' : 'no credentials'}`)
+      return credentials
+    } catch (error) {
+      console.error('Could not get the credentials from the plugin:', error)
+      return null
     }
   }
 

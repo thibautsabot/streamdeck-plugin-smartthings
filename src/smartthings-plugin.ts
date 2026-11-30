@@ -3,7 +3,11 @@ import { LightAction } from './actions/light'
 import { SwitchAction } from './actions/switch'
 import { GarageDoorAction } from './actions/garagedoor'
 import { SDOnActionEvent, StreamDeckPluginHandler } from 'streamdeck-typescript'
-import { handleTokenRequest, SendToPluginEventLike } from './utils/plugin-token'
+import {
+  handleCredentialsRequest,
+  handleTokenRequest,
+  SendToPluginEventLike,
+} from './utils/plugin-token'
 import { installCrashLogging, installLogForwarding, PLUGIN_VERSION } from './utils/logger'
 import { SettingsWatcher } from './utils/settings-watcher'
 import { CredentialStore } from './utils/credential-store'
@@ -43,6 +47,10 @@ export class Smartthings extends StreamDeckPluginHandler {
       // Tell a deliberate Sign Out apart from settings Stream Deck lost on its own
       this.settingsWatcher.expectClear()
       this.credentials.forget()
+      return
+    }
+    if (event?.payload?.event === 'getCredentials') {
+      handleCredentialsRequest(this, event)
       return
     }
     await handleTokenRequest(this, event)

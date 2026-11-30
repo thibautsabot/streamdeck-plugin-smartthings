@@ -1,6 +1,6 @@
 import { DidReceiveSettingsEvent, SDOnPiEvent } from 'streamdeck-typescript'
-import { SelectElement, fetchApi, isGlobalSettingsSet } from './utils/index'
-import { LightSettingsInterface, GlobalSettingsInterface } from './utils/interface'
+import { SelectElement, fetchApi } from './utils/index'
+import { LightSettingsInterface } from './utils/interface'
 import { DeviceList, DeviceStatus } from '@smartthings/core-sdk'
 import { LightBehavior } from './utils/smartthings-types'
 import { BasePropertyInspector } from './base-property-inspector'
@@ -63,8 +63,8 @@ export class LightPropertyInspector extends BasePropertyInspector<LightSettingsI
       return
     }
 
-    const globalSettings = this.settingsManager.getGlobalSettings<GlobalSettingsInterface>()
-    if (!isGlobalSettingsSet(globalSettings)) return
+    // No global settings check here: Stream Deck can hand the panel empty ones while the plugin,
+    // which provides the token, is signed in
 
     try {
       const deviceStatus = await this.withToken((accessToken) =>
