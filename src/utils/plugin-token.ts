@@ -25,6 +25,24 @@ export interface TokenResponseMessage {
   error?: 'not_configured' | 'refresh_failed' | 'auth_revoked'
 }
 
+/**
+ * What the panel needs to show the signed-in state and pre-fill the sign-in form.
+ * Tokens stay in the plugin: the panel asks for an access token when it calls the API.
+ */
+export type PanelCredentials = Pick<GlobalSettingsInterface, 'oauthClientId' | 'oauthClientSecret'>
+
+export interface CredentialsRequestMessage {
+  event: 'getCredentials'
+  requestId: string
+}
+
+export interface CredentialsResponseMessage {
+  event: 'credentials'
+  requestId: string
+  /** Absent when the plugin has no credentials either */
+  credentials?: PanelCredentials
+}
+
 export interface SettingsHolder {
   settingsManager: {
     getGlobalSettings<T>(): T | object
@@ -93,6 +111,34 @@ export async function refreshPluginAccessToken(
 export function isPluginAuthRevoked(plugin: SettingsHolder): boolean {
   const settings = readSettings(plugin)
   return settings !== null && isAuthRevoked(settings)
+}
+
+/**
+ * Answer a `getCredentials` message coming from a property inspector.
+ *
+ * Stream Deck has been seen giving a settings panel empty global settings while the plugin has
+ * valid ones: the panel then asks the plugin instead of showing the sign-in form.
+ */
+export function handleCredentialsRequest(plugin: PluginLike, event: SendToPluginEventLike): void {
+  const payload = event?.payload
+  if (!payload || payload.event !== 'getCredentials') return
+
+  const known = plugin.credentials?.get() ?? readSettings(plugin)
+  const response: CredentialsResponseMessage = {
+    event: 'credentials',
+    requestId: payload.requestId ?? '',
+  }
+  if (known) {
+    response.credentials = {
+      oauthClientId: known.oauthClientId,
+      oauthClientSecret: known.oauthClientSecret,
+    }
+  }
+
+  console.log(
+    `[PluginToken] Credentials requested by a settings panel: ${known ? 'sent' : 'none known'}`,
+  )
+  plugin.sendToPropertyInspector(response, event.action, event.context)
 }
 
 /**

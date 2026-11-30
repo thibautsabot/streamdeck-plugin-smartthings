@@ -74,6 +74,30 @@ describe('Smartthings plugin credentials', () => {
     )
   })
 
+  it('gives a settings panel its credentials when Stream Deck gave the panel none', async () => {
+    streamDeckDelivers(newest)
+    const toPanel = jest.spyOn(plugin, 'sendToPropertyInspector').mockImplementation()
+
+    await plugin.onSendToPlugin({
+      action: 'act',
+      context: 'ctx',
+      payload: { event: 'getCredentials', requestId: 'c1' },
+    })
+
+    expect(toPanel).toHaveBeenCalledWith(
+      {
+        event: 'credentials',
+        requestId: 'c1',
+        credentials: {
+          oauthClientId: newest.oauthClientId,
+          oauthClientSecret: newest.oauthClientSecret,
+        },
+      },
+      'act',
+      'ctx',
+    )
+  })
+
   it('does not restore the credentials after a Sign Out', async () => {
     streamDeckDelivers(newest)
 

@@ -4,6 +4,7 @@ import {
   refreshPluginAccessToken,
   isPluginAuthRevoked,
   handleTokenRequest,
+  handleCredentialsRequest,
   PluginLike,
 } from '../plugin-token'
 import { CredentialStore } from '../credential-store'
@@ -48,6 +49,7 @@ describe('plugin-token', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    localStorage.clear()
     jest.spyOn(console, 'log').mockImplementation()
     jest.spyOn(console, 'error').mockImplementation()
     client = { isTokenExpired: jest.fn(), refreshToken: jest.fn() }
@@ -123,6 +125,72 @@ describe('plugin-token', () => {
   describe('isPluginAuthRevoked', () => {
     it('is false when not configured', () => {
       expect(isPluginAuthRevoked(createPlugin(null))).toBe(false)
+    })
+  })
+
+  describe('handleCredentialsRequest', () => {
+    const event = (payload: unknown) => ({ action: 'act', context: 'ctx', payload }) as never
+
+    it('ignores unrelated messages', () => {
+      const plugin = createPlugin(createMockGlobalSettings())
+
+      handleCredentialsRequest(plugin, event({ event: 'getToken' }))
+      handleCredentialsRequest(plugin, event(undefined))
+
+      expect(plugin.sendToPropertyInspector).not.toHaveBeenCalled()
+    })
+
+    it("sends the plugin's own copy when Stream Deck's settings are empty", () => {
+      const plugin = createPlugin(null)
+      plugin.credentials.remember(createMockGlobalSettings())
+
+      handleCredentialsRequest(plugin, event({ event: 'getCredentials', requestId: 'c1' }))
+
+      expect(plugin.sendToPropertyInspector).toHaveBeenCalledWith(
+        {
+          event: 'credentials',
+          requestId: 'c1',
+          credentials: { oauthClientId: 'mock-client-id', oauthClientSecret: 'mock-client-secret' },
+        },
+        'act',
+        'ctx',
+      )
+    })
+
+    it('never sends the tokens to the panel', () => {
+      const plugin = createPlugin(createMockGlobalSettings())
+
+      handleCredentialsRequest(plugin, event({ event: 'getCredentials', requestId: 'c2' }))
+
+      const [response] = plugin.sendToPropertyInspector.mock.calls[0]
+      expect(response.credentials).not.toHaveProperty('oauthTokens')
+    })
+
+    it('falls back to the SDK settings without a copy of its own', () => {
+      const plugin = createPlugin(createMockGlobalSettings({ oauthClientId: 'from-sdk' }))
+      delete (plugin as { credentials?: CredentialStore }).credentials
+
+      handleCredentialsRequest(plugin, event({ event: 'getCredentials', requestId: 'c3' }))
+
+      expect(plugin.sendToPropertyInspector).toHaveBeenCalledWith(
+        expect.objectContaining({
+          credentials: expect.objectContaining({ oauthClientId: 'from-sdk' }),
+        }),
+        'act',
+        'ctx',
+      )
+    })
+
+    it('answers without credentials when none are known', () => {
+      const plugin = createPlugin(null)
+
+      handleCredentialsRequest(plugin, event({ event: 'getCredentials' }))
+
+      expect(plugin.sendToPropertyInspector).toHaveBeenCalledWith(
+        { event: 'credentials', requestId: '' },
+        'act',
+        'ctx',
+      )
     })
   })
 
